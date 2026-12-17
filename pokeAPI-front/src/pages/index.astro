@@ -1,0 +1,72 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { get, send, errorText, q, MAX_POKEMONS, typeSlug, type Trainer } from '../lib/api';
+
+// POST: crear entrenador  ->  POST /trainers
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    await send('POST', '/trainers', {
+      name: String(form.get('name') ?? '').trim(),
+      hometown: String(form.get('hometown') ?? '').trim() || null,
+    });
+    return Astro.redirect(`/?${q('msg', 'Entrenador creado')}`);
+  } catch (e) {
+    return Astro.redirect(`/?${q('error', errorText(e))}`);
+  }
+}
+
+// GET: listar entrenadores  ->  GET /trainers
+let trainers: Trainer[] = [];
+let error = Astro.url.searchParams.get('error');
+try {
+  trainers = await get<Trainer[]>('/trainers');
+} catch (e) {
+  error = errorText(e);
+}
+---
+<Layout title="Entrenadores" active="trainers" msg={Astro.url.searchParams.get('msg')} error={error}>
+  <div class="page-head">
+    <div>
+      <h1>Entrenadores</h1>
+      <p class="muted">Relación 1:n: un entrenador puede tener hasta {MAX_POKEMONS} Pokémon.</p>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <section>
+      {trainers.length === 0
+        ? <p class="empty">No hay entrenadores todavía.</p>
+        : (
+          <div class="grid wide">
+            {trainers.map((t) => (
+              <article class="card trainer-card">
+                <h3><a href={`/trainers/${t.id}`}>{t.name}</a></h3>
+                <p class="muted">{t.hometown ?? 'Sin ciudad'} · {t.pokemons.length}/{MAX_POKEMONS} Pokémon</p>
+                <div class="chips">
+                  {t.pokemons.length === 0
+                    ? <span class="muted">Sin Pokémon</span>
+                    : t.pokemons.map((p) => (
+                        <a class={`chip badge type-${typeSlug(p.type)}`} href={`/pokemons/${p.id}`}>{p.name}</a>
+                      ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+    </section>
+
+    <aside class="panel">
+      <h2>Nuevo entrenador</h2>
+      <form method="post" class="form">
+        <label>Nombre
+          <input name="name" required maxlength="45" placeholder="Ash Ketchum" />
+        </label>
+        <label>Ciudad
+          <input name="hometown" maxlength="45" placeholder="Pueblo Paleta" />
+        </label>
+        <button type="submit">Crear entrenador</button>
+      </form>
+    </aside>
+  </div>
+</Layout>

@@ -1,0 +1,77 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PokemonCard from '../../components/PokemonCard.astro';
+import { get, send, errorText, q, ownerLabel, trainerNames, typeSlug, type Pokemon } from '../../lib/api';
+
+// POST: crear Pokémon  ->  POST /pokemons  (nace salvaje y sin habilidades)
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    const created = await send<Pokemon>('POST', '/pokemons', {
+      name: String(form.get('name') ?? '').trim(),
+      imagenUrl: String(form.get('imagenUrl') ?? '').trim() || null,
+      type: String(form.get('type') ?? '').trim() || null,
+    });
+    return Astro.redirect(`/pokemons/${created.id}?${q('msg', 'Pokémon creado')}`);
+  } catch (e) {
+    return Astro.redirect(`/pokemons?${q('error', errorText(e))}`);
+  }
+}
+
+// GET: listar  ->  GET /pokemons
+let pokemons: Pokemon[] = [];
+let names = new Map<number, string>();
+let error = Astro.url.searchParams.get('error');
+try {
+  [pokemons, names] = await Promise.all([get<Pokemon[]>('/pokemons'), trainerNames()]);
+} catch (e) {
+  error = errorText(e);
+}
+
+// Filtro por tipo (se hace aquí, en el servidor de Astro)
+const types = [...new Set(pokemons.map((p) => p.type).filter((t): t is string => !!t))].sort();
+const selected = Astro.url.searchParams.get('type');
+const shown = selected ? pokemons.filter((p) => p.type === selected) : pokemons;
+---
+<Layout title="Pokémon" active="pokemons" msg={Astro.url.searchParams.get('msg')} error={error}>
+  <div class="page-head">
+    <div>
+      <h1>Pokémon</h1>
+      <p class="muted">{shown.length} de {pokemons.length} Pokémon</p>
+    </div>
+    <div class="chips">
+      <a class="chip" href="/pokemons" aria-current={selected ? undefined : 'true'}>Todos</a>
+      {types.map((t) => (
+        <a class={`chip badge type-${typeSlug(t)}`} href={`/pokemons?type=${encodeURIComponent(t)}`}>{t}</a>
+      ))}
+    </div>
+  </div>
+
+  <div class="two-col">
+    <section>
+      {shown.length === 0
+        ? <p class="empty">No hay Pokémon que mostrar.</p>
+        : (
+          <div class="grid">
+            {shown.map((p) => <PokemonCard pokemon={p} owner={ownerLabel(p, names)} />)}
+          </div>
+        )}
+    </section>
+
+    <aside class="panel">
+      <h2>Nuevo Pokémon</h2>
+      <form method="post" class="form">
+        <label>Nombre
+          <input name="name" required maxlength="45" placeholder="Pikachu" />
+        </label>
+        <label>Tipo
+          <input name="type" maxlength="45" placeholder="Electrico" />
+        </label>
+        <label>URL de la imagen
+          <input name="imagenUrl" type="url" maxlength="255" placeholder="https://..." />
+        </label>
+        <button type="submit">Crear Pokémon</button>
+      </form>
+    </aside>
+  </div>
+</Layout>

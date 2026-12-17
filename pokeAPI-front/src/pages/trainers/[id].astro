@@ -1,0 +1,119 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PokemonCard from '../../components/PokemonCard.astro';
+import {
+  get, send, errorText, q, idOf, ApiError, ownerLabel, trainerNames, MAX_POKEMONS,
+  typeSlug, type Trainer, type Pokemon, type Summary,
+} from '../../lib/api';
+
+let id: string;
+try {
+  id = idOf(Astro.params.id);
+} catch {
+  return Astro.redirect(`/?${q('error', 'Entrenador no válido')}`);
+}
+const here = `/trainers/${id}`;
+
+// POST: asignar un Pokémon o borrar el entrenador
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  try {
+    if (action === 'assign') {
+      // PUT /trainers/{trainerId}/pokemons/{pokemonId}
+      await send('PUT', `/trainers/${id}/pokemons/${idOf(form.get('pokemonId'))}`);
+      return Astro.redirect(`${here}?${q('msg', 'Pokémon asignado al entrenador')}`);
+    }
+    if (action === 'delete') {
+      // DELETE /trainers/{id}  (409 si todavía tiene Pokémon)
+      await send('DELETE', `/trainers/${id}`);
+      return Astro.redirect(`/?${q('msg', 'Entrenador borrado')}`);
+    }
+  } catch (e) {
+    return Astro.redirect(`${here}?${q('error', errorText(e))}`);
+  }
+  return Astro.redirect(here);
+}
+
+let trainer: Trainer | null = null;
+let summary: Summary | null = null;
+let pokemons: Pokemon[] = [];
+let allPokemons: Pokemon[] = [];
+let names = new Map<number, string>();
+let error = Astro.url.searchParams.get('error');
+try {
+  [trainer, summary, pokemons, allPokemons, names] = await Promise.all([
+    get<Trainer>(`/trainers/${id}`),           // GET /trainers/{id}
+    get<Summary>(`/trainers/${id}/summary`),   // GET /trainers/{id}/summary
+    get<Pokemon[]>(`/trainers/${id}/pokemons`),// GET /trainers/{id}/pokemons
+    get<Pokemon[]>('/pokemons'),               // para el desplegable de asignar
+    trainerNames(),
+  ]);
+} catch (e) {
+  if (e instanceof ApiError && e.status === 404) Astro.response.status = 404;
+  error = errorText(e);
+}
+
+const candidates = allPokemons.filter((p) => p.trainerId !== Number(id));
+const full = pokemons.length >= MAX_POKEMONS;
+---
+<Layout title={trainer?.name ?? 'Entrenador'} active="trainers" msg={Astro.url.searchParams.get('msg')} error={error}>
+  <p class="breadcrumb"><a href="/">← Entrenadores</a></p>
+
+  {trainer && summary && (
+    <>
+      <div class="page-head">
+        <div>
+          <h1>{trainer.name}</h1>
+          <p class="muted">{trainer.hometown ?? 'Sin ciudad'}</p>
+        </div>
+        <div class="chips">
+          <span class="chip">{summary.totalPokemons}/{MAX_POKEMONS} Pokémon</span>
+          {summary.types.map((t) => <span class={`badge type-${typeSlug(t)}`}>{t}</span>)}
+        </div>
+      </div>
+
+      <div class="two-col">
+        <section>
+          <h2>Sus Pokémon</h2>
+          {pokemons.length === 0
+            ? <p class="empty">Todavía no tiene ningún Pokémon.</p>
+            : (
+              <div class="grid">
+                {pokemons.map((p) => <PokemonCard pokemon={p} owner={ownerLabel(p, names)} />)}
+              </div>
+            )}
+        </section>
+
+        <div class="stack">
+          <section class="panel">
+            <h2>Asignar un Pokémon</h2>
+            {full && <p class="muted">Ya tiene {MAX_POKEMONS} Pokémon: el back rechazará más capturas (400).</p>}
+            <form method="post" class="form">
+              <input type="hidden" name="action" value="assign" />
+              <label>Pokémon
+                <select name="pokemonId" required>
+                  {candidates.map((p) => (
+                    <option value={p.id}>
+                      {p.name} · {p.type ?? 'sin tipo'} · {ownerLabel(p, names) ? `de ${ownerLabel(p, names)}` : 'salvaje'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" disabled={candidates.length === 0}>Asignar</button>
+            </form>
+          </section>
+
+          <section class="panel">
+            <h2>Borrar entrenador</h2>
+            <p class="muted">Si todavía tiene Pokémon, el back responde 409 y no se borra.</p>
+            <form method="post">
+              <input type="hidden" name="action" value="delete" />
+              <button type="submit" class="danger">Borrar entrenador</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </>
+  )}
+</Layout>

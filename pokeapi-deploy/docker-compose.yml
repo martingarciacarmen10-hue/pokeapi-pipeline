@@ -1,0 +1,29 @@
+# Las imágenes se descargan de Azure Container Registry (no se compila nada en la máquina).
+# REGISTRY se define en el fichero .env, junto a este compose. Ejemplo: miregistro.azurecr.io
+services:
+  backend:
+    image: ${REGISTRY}/pokeapi-back:1.0
+    container_name: pokeapi-back
+    restart: unless-stopped
+    environment:
+      # Solo hacen falta si application.yaml usa ${DB_USERNAME} y ${DB_PASSWORD}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # La máquina tiene poca RAM (~850 MB): limita la memoria de Java
+    # La base de datos está en Azure, no hay contenedor de MySQL.
+    # El back no se publica: solo lo ve el front por la red interna de Docker.
+    # Para probarlo con Postman desde fuera, descomenta:
+    # ports:
+    #   - "8085:8085"
+
+  frontend:
+    image: ${REGISTRY}/pokeapi-front:1.0
+    container_name: pokeapi-front
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      # "backend" es el nombre del servicio de arriba: Docker lo resuelve solo
+      API_URL: http://backend:8085/api/v1
+    ports:
+      - "83:4321"

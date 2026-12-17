@@ -1,0 +1,65 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { get, send, errorText, q, type Ability } from '../../lib/api';
+
+// POST: crear habilidad  ->  POST /abilities
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    await send('POST', '/abilities', {
+      name: String(form.get('name') ?? '').trim(),
+      description: String(form.get('description') ?? '').trim() || null,
+    });
+    return Astro.redirect(`/abilities?${q('msg', 'Habilidad creada')}`);
+  } catch (e) {
+    return Astro.redirect(`/abilities?${q('error', errorText(e))}`);
+  }
+}
+
+// GET: listar  ->  GET /abilities
+let abilities: Ability[] = [];
+let error = Astro.url.searchParams.get('error');
+try {
+  abilities = await get<Ability[]>('/abilities');
+} catch (e) {
+  error = errorText(e);
+}
+---
+<Layout title="Habilidades" active="abilities" msg={Astro.url.searchParams.get('msg')} error={error}>
+  <div class="page-head">
+    <div>
+      <h1>Habilidades</h1>
+      <p class="muted">Relación n:m: una habilidad la pueden tener muchos Pokémon y un Pokémon varias habilidades.</p>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <section>
+      {abilities.length === 0
+        ? <p class="empty">No hay habilidades todavía.</p>
+        : (
+          <div class="grid wide">
+            {abilities.map((a) => (
+              <a class="card" href={`/abilities/${a.id}`}>
+                <h3>{a.name}</h3>
+                <p class="muted">{a.description ?? 'Sin descripción'}</p>
+              </a>
+            ))}
+          </div>
+        )}
+    </section>
+
+    <aside class="panel">
+      <h2>Nueva habilidad</h2>
+      <form method="post" class="form">
+        <label>Nombre
+          <input name="name" required maxlength="45" placeholder="Static" />
+        </label>
+        <label>Descripción
+          <input name="description" maxlength="255" placeholder="Qué hace la habilidad" />
+        </label>
+        <button type="submit">Crear habilidad</button>
+      </form>
+    </aside>
+  </div>
+</Layout>

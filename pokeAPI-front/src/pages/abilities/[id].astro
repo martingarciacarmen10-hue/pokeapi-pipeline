@@ -1,0 +1,55 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PokemonCard from '../../components/PokemonCard.astro';
+import { get, errorText, q, idOf, ApiError, ownerLabel, trainerNames, type Ability, type Pokemon } from '../../lib/api';
+
+let id: string;
+try {
+  id = idOf(Astro.params.id);
+} catch {
+  return Astro.redirect(`/abilities?${q('error', 'Habilidad no válida')}`);
+}
+
+let ability: Ability | undefined;
+let pokemons: Pokemon[] = [];
+let names = new Map<number, string>();
+let error: string | null = null;
+try {
+  // El back no tiene GET /abilities/{id}: se busca en el listado
+  const [all, owners, withAbility] = await Promise.all([
+    get<Ability[]>('/abilities'),                    // GET /abilities
+    trainerNames(),
+    get<Pokemon[]>(`/abilities/${id}/pokemons`),     // GET /abilities/{id}/pokemons
+  ]);
+  ability = all.find((a) => a.id === Number(id));
+  names = owners;
+  pokemons = withAbility;
+} catch (e) {
+  if (e instanceof ApiError && e.status === 404) Astro.response.status = 404;
+  error = errorText(e);
+}
+---
+<Layout title={ability?.name ?? 'Habilidad'} active="abilities" error={error}>
+  <p class="breadcrumb"><a href="/abilities">← Habilidades</a></p>
+
+  {ability && (
+    <>
+      <div class="page-head">
+        <div>
+          <h1>{ability.name}</h1>
+          <p class="muted">{ability.description ?? 'Sin descripción'}</p>
+        </div>
+        <span class="chip">{pokemons.length} Pokémon</span>
+      </div>
+
+      <h2>Pokémon con esta habilidad</h2>
+      {pokemons.length === 0
+        ? <p class="empty">Ningún Pokémon tiene esta habilidad todavía.</p>
+        : (
+          <div class="grid">
+            {pokemons.map((p) => <PokemonCard pokemon={p} owner={ownerLabel(p, names)} />)}
+          </div>
+        )}
+    </>
+  )}
+</Layout>

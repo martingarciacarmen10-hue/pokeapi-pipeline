@@ -1,0 +1,19 @@
+---
+import { typeSlug, type Pokemon } from '../lib/api';
+
+interface Props {
+  pokemon: Pokemon;
+  owner?: string | null; // nombre del entrenador; null/undefined => salvaje
+}
+const { pokemon, owner } = Astro.props;
+---
+<a class="card pokemon" href={`/pokemons/${pokemon.id}`}>
+  <div class="sprite">
+    {pokemon.imagenUrl
+      ? <img src={pokemon.imagenUrl} alt={pokemon.name} width="96" height="96" loading="lazy" />
+      : <span class="ball big"></span>}
+  </div>
+  <h3>{pokemon.name}</h3>
+  <span class={`badge type-${typeSlug(pokemon.type)}`}>{pokemon.type ?? 'Sin tipo'}</span>
+  <p class="muted">{owner ?? 'Salvaje'}</p>
+</a>

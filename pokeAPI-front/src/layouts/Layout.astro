@@ -1,0 +1,46 @@
+---
+import '../styles/global.css';
+import { API_URL } from '../lib/api';
+
+interface Props {
+  title: string;
+  active?: 'trainers' | 'pokemons' | 'abilities';
+  msg?: string | null;
+  error?: string | null;
+}
+const { title, active, msg, error } = Astro.props;
+const links = [
+  { key: 'trainers', href: '/', label: 'Entrenadores' },
+  { key: 'pokemons', href: '/pokemons', label: 'Pokémon' },
+  { key: 'abilities', href: '/abilities', label: 'Habilidades' },
+];
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} · PokéAPI</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap">
+        <a class="brand" href="/"><span class="ball"></span> PokéAPI</a>
+        <nav aria-label="Principal">
+          {links.map((l) => (
+            <a href={l.href} aria-current={active === l.key ? 'page' : undefined}>{l.label}</a>
+          ))}
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      {error && <p class="flash error" role="alert">{error}</p>}
+      {msg && <p class="flash ok" role="status">{msg}</p>}
+      <slot />
+    </main>
+
+    <footer class="muted">Datos del back: <code>{API_URL}</code></footer>
+  </body>
+</html>
